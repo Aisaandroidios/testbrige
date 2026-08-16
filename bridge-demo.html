@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>iOS 原生桥接测试</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; min-height: 100vh; background: #0c1125; color: #edf2ff; display: grid; place-items: center; }
+    main { width: min(720px, calc(100% - 40px)); }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    p { color: #aebbd8; line-height: 1.5; }
+    button { border: 0; border-radius: 12px; background: #52dcf7; color: #07101e; font: inherit; font-weight: 700; padding: 13px 18px; cursor: pointer; }
+    #status { margin: 20px 0 10px; color: #aebbd8; }
+    pre { margin: 0; overflow: auto; border: 1px solid #26345d; border-radius: 14px; background: #121a33; padding: 18px; min-height: 180px; white-space: pre-wrap; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>iOS 原生桥接测试</h1>
+    <p>页面会自动显示 App 主动推送的归因和设备 JSON，不会将数据上传到任何其他服务。</p>
+    <button id="retry" type="button">重新请求原生数据</button>
+    <p id="status">等待 App 主动推送数据…</p>
+    <pre id="output">尚未收到数据。</pre>
+  </main>
+
+  <script>
+    const output = document.querySelector('#output');
+    const status = document.querySelector('#status');
+
+    function renderNativeData(data, source = '原生主动推送') {
+      output.textContent = JSON.stringify(data, null, 2);
+      status.textContent = `已收到${source}的数据：${new Date().toLocaleTimeString()}`;
+    }
+
+    // Native code sets this before/after didFinish navigation.
+    window.addEventListener('nativeDataReady', event => renderNativeData(event.detail));
+    window.onIOSDataReady = data => renderNativeData(data, '原生回调');
+
+    // Handle data injected before this script finishes loading.
+    if (window.__IOS_NATIVE_DATA__) {
+      renderNativeData(window.__IOS_NATIVE_DATA__);
+    }
+
+    document.querySelector('#retry').addEventListener('click', () => {
+      const bridge = window.webkit?.messageHandlers?.nativeBridge;
+      if (!bridge) {
+        status.textContent = '当前不在 iOS WKWebView 中。';
+        return;
+      }
+      const callback = `onIOSDataReady_${Date.now()}`;
+      window[callback] = data => {
+        renderNativeData(data, '手动原生回调');
+        delete window[callback];
+      };
+      bridge.postMessage({ action: 'getAttribution', callback });
+      status.textContent = '正在请求原生数据…';
+    });
+  </script>
+</body>
+</html>
